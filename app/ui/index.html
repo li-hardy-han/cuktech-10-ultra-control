@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>酷态科 10U 控制台</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app" id="app">
+
+  <header class="topbar">
+    <div class="topbar-spacer" aria-hidden="true"></div>
+    <div class="title-wrap">
+      <h1 id="devName">酷态科 10U</h1>
+      <div class="status" id="statusLine"><span class="dot"></span><span id="statusText">连接中…</span></div>
+    </div>
+    <button class="icon-btn" id="btnCollapse" title="收起" hidden>
+      <svg viewBox="0 0 24 24" width="20" height="20"><path d="M6 10l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <button class="icon-btn" id="btnMore" title="更多">
+      <svg viewBox="0 0 24 24" width="20" height="20"><circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/></svg>
+    </button>
+  </header>
+
+  <main class="scroll" id="scroll">
+
+    <!-- 设备大图 + 实时功率 -->
+    <section class="hero">
+      <img class="charger-img" src="charger.png" alt="酷态科 10 号 Ultra" id="devImage">
+      <div class="power-wrap">
+        <div class="power-num"><span id="totalPower">0</span><small>W</small></div>
+        <div class="power-cap" id="powerCap">当前总输出</div>
+      </div>
+    </section>
+
+    <!-- 场景模式 -->
+    <section class="card">
+      <div class="card-head"><h2>场景模式</h2><span class="hint" id="modeHint"></span></div>
+      <div class="seg-icons" id="modes">
+        <button class="seg-icon" data-value="1">
+          <span class="ic"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></span>
+          <span>AI智能</span>
+        </button>
+        <button class="seg-icon" data-value="2">
+          <span class="ic"><svg viewBox="0 0 24 24" width="22" height="22"><rect x="6" y="4" width="12" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10 4V2.8h4V4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>
+          <span>数码生态</span>
+        </button>
+        <button class="seg-icon" data-value="3">
+          <span class="ic"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M13 2L5.5 13H11l-1 9 8-11.5H12z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></span>
+          <span>极速单充</span>
+        </button>
+        <button class="seg-icon" data-value="4">
+          <span class="ic"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 16c2.5 0 2.5-8 5-8s2.5 8 5 8 2.5-8 5-8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>
+          <span>均衡输出</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- 充电口 -->
+    <section class="card">
+      <div class="card-head"><h2>充电口</h2><span class="hint" id="portHint"></span></div>
+      <div class="ports" id="ports"></div>
+    </section>
+
+    <!-- 屏幕 -->
+    <section class="card">
+      <div class="card-head"><h2>显示设置</h2></div>
+
+      <div class="field">
+        <div class="field-label">息屏时间</div>
+        <div class="seg" id="dim">
+          <button data-value="1">5分钟</button>
+          <button data-value="2">10分钟</button>
+          <button data-value="3">30分钟</button>
+          <button data-value="4">常亮</button>
+          <button data-value="5">1分钟</button>
+        </div>
+      </div>
+
+      <div class="switch-row">
+        <div class="sw-label"><span>空闲息屏</span></div>
+        <label class="switch"><input type="checkbox" id="swIdle"><i></i></label>
+      </div>
+      <div class="switch-row">
+        <div class="sw-label"><span>屏幕方向锁</span></div>
+        <label class="switch"><input type="checkbox" id="swOrient"><i></i></label>
+      </div>
+
+      <div class="field">
+        <div class="field-label">语言</div>
+        <div class="seg" id="lang">
+          <button data-value="1">中文</button>
+          <button data-value="0">English</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 其它 -->
+    <section class="card">
+      <div class="card-head"><h2>其它</h2></div>
+      <div class="switch-row">
+        <div class="sw-label"><span>USB-A 小电流</span><em>给耳机、手表等小电流设备充电</em></div>
+        <label class="switch"><input type="checkbox" id="swUsba"><i></i></label>
+      </div>
+    </section>
+
+    <footer class="foot">
+      <div class="fw" id="fwLine">—</div>
+      <div class="foot-btns">
+        <button class="ghost" id="btnReconnect">重新连接</button>
+        <button class="ghost" id="btnRadio">复位蓝牙</button>
+      </div>
+    </footer>
+  </main>
+
+  <div class="toast" id="toast"></div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
+

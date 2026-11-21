@@ -1,0 +1,8 @@
+{
+  "mac": "AA:BB:CC:DD:EE:FF",
+  "token": "你的24位hex token（由 tools/login.py 扫码自动获取）",
+  "ble_key": "你的32位hex ble_key（由 tools/login.py 自动获取）",
+  "did": "blt.3.xxxxxxxx",
+  "name": "我的10U",
+  "model": "njcuk.fitting.ad1204"
+}

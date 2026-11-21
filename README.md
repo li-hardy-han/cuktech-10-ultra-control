@@ -1,0 +1,160 @@
+# 酷态科 10 号 Ultra 控制台（Windows）
+
+用电脑蓝牙直接控制 **酷态科 10 号 GaN 充电器 Ultra**（型号 `njcuk.fitting.ad1204`），
+不需要米家 App、不需要手机。
+
+界面是贴在任务栏右下角的小面板 + 常驻托盘图标，仿米家 App 的手机端布局。
+
+![面板](panel_preview.png)
+
+---
+
+## 免责声明
+
+- 本项目是**个人爱好者作品**，与 **CUKTECH（酷态科）**、**小米 / 米家** 官方**没有任何关系**，
+  未获得任何授权、认可或支持。
+- 「酷态科」「CUKTECH」「米家」「小米」等名称与标识是各自权利人的商标，本项目仅用于**说明兼容性**。
+- 仓库里的产品照片（`assets/_hero_src.png`、`app/ui/charger.png`）来自公开宣传素材，
+  仅用于界面展示；图标（`assets/_mi_src.png` 及其生成物）是仿制示意图，**不是**官方图标。
+  如果你是其权利人并要求移除，请提 issue，我会立刻删掉。
+- 本项目通过逆向分析设备的 BLE 协议实现控制，**非官方接口**，可能随固件更新失效。
+  作者不对设备损坏、数据丢失或任何其他后果负责。**请自行评估风险**。
+- 涉及的是**高功率充电器**，本项目只操作公开的开关与显示设置（不改电压/电流/保护参数）。
+
+## 功能
+
+- **实时功率**：C1 / C2 / C3 / A 四口的电压、电流、功率、充电协议（PD / PPS / QC / UFCS / SCP…），
+  设备主动推送 + 10 秒兜底轮询
+- **场景模式**：AI 智能 / 数码生态(Apple) / 单口 / 均衡
+- **显示设置**：息屏时间（1/5/10/30 分钟、常亮）、空闲息屏、屏幕方向锁、语言（中/英）
+- **端口开关**：C1 / C2 / C3 / A 逐口启用 / 停用
+- **倒计时**：每口 0–120 分钟（0 = 关闭）
+- **USB-A 小电流模式**
+- **托盘小面板**：点托盘图标弹出/收起，失焦自动收起，不在任务栏留按钮
+- 断线自动重连；蓝牙栈卡死时自动**复位蓝牙无线电**（关 → 开）再重连
+
+> 说明：充电器屏幕上的**画面内容不能自定义**。固件只画自己的那几套界面，
+> 协议里没有图片上传通道；能改的只有上面那些设置（息屏、方向、语言）。
+> 想要能放图片/动图的屏，是另一款产品（酷态科 AP01 万象屏）。
+
+## 使用
+
+### 0. 准备
+
+- Windows 10 / 11，带 BLE 的蓝牙适配器（笔记本内置的通常就行）
+- 界面基于 WebView2（Win11 和多数 Win10 自带；缺的话装
+  [Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)）
+- 源码运行需要 Python 3.12：`pip install bleak pywebview pystray pillow`
+
+### 1. 登录小米账号拿凭据（只需一次）
+
+```
+python tools/login.py
+```
+
+会生成二维码 → 打开米家 App（我的 → 扫一扫）扫码 → 成功后自动写 `config.json`，
+里面是这台设备的 `mac` / `token` / `ble_key`（即 beaconkey）。
+
+- 这些凭据**等同于这台设备的控制权**，不要提交到仓库、不要发给别人。
+- 换手机号、重新绑定设备、解绑后重绑，都需要重新跑一次。
+
+### 2. 启动
+
+- 双击 `run.bat`，或 `python main.py`
+- 托盘出现图标 → 单击弹出面板
+
+### 3. 打包成 exe（可选）
+
+```
+build.bat
+```
+
+生成 `dist\Cuktech10U.exe`，把 `config.json` 放到 exe 旁边即可运行（单文件，无需装 Python）。
+
+## 配置文件
+
+`config.json`（设备凭据，由 `tools/login.py` 生成，参考 `config.json.example`）：
+
+```json
+{
+  "name": "我的10U",
+  "model": "njcuk.fitting.ad1204",
+  "mac": "AA:BB:CC:DD:EE:FF",
+  "did": "blt.3.xxxxxxxxxxxx",
+  "token": "12 字节 hex（24 字符）",
+  "ble_key": "16 字节 hex（32 字符）"
+}
+```
+
+`settings.json`（界面偏好，程序自动创建）：
+
+```json
+{ "tray_icon": true, "close_to_tray": true, "flyout": true }
+```
+
+- `tray_icon`：是否常驻托盘
+- `close_to_tray`：点窗口关闭按钮时收进托盘（`false` = 直接退出）
+- `flyout`：`true` = 贴任务栏的小面板；`false` = 普通大窗口（带标题栏、可缩放）
+
+## 命令行工具
+
+源码目录下有几个排障用的脚本：
+
+| 命令 | 作用 |
+| --- | --- |
+| `python tools/scan.py` | 扫描周围 BLE 设备，标出像酷态科充电器的 |
+| `python main.py --scan 20` | 同上，走已打包程序（含蓝牙无线电自动开启） |
+| `python tools/status.py` | 连接 + 认证，打印全部可读属性与实时端口数据 |
+| `python tools/ctl.py list` | 同上，紧凑输出 |
+| `python tools/ctl.py get 6` / `set 6 2` | 读 / 写单个 PIID |
+| `python tools/ctl.py ports 15` | 端口开关（位掩码：bit0=C1 … bit3=A） |
+| `python tools/diag.py` | 打印命令通道原始帧，排查协议问题用 |
+
+## 项目结构
+
+```
+main.py                 入口（--tk 旧界面 / --scan 扫描）
+app/
+  session.py            BLE 会话线程：连接、认证、推送、重连、无线电复位
+  webui.py              pywebview 桥 + 小面板/托盘逻辑
+  tray.py               托盘图标（pystray）
+  settings.py           界面偏好持久化
+  gui.py                旧的 tkinter 界面（--tk）
+  scancli.py            --scan 实现
+  ui/                   index.html / style.css / app.js / charger.png
+src/cuktech_ble/
+  protocol.py           协议常量、PIID 表、编解码
+  controller.py         BLE 控制器（认证、加密、MiOT 命令通道）
+state.py                设备状态解码
+state_protocol_v2.py    端口数据解码（电压/电流/协议）
+tools/                  登录、扫描、探针、图标/图片生成脚本
+```
+
+## 工作原理（简述）
+
+- 设备走小米 MiOT BLE 协议：服务 `0000fe95-…`，命令通道 `…001a`（写）/ `…001b`（通知），
+  认证通道 `…0010` / `…0019`。
+- 认证：设备初始化 `0xa4` → `CMD_LOGIN(0x24)` 交换 16 字节随机密钥 → HKDF 派生会话密钥
+  （salt/nonce 来自交换数据，key = `token`）→ 双向 HMAC 校验 → `0x21` 成功。
+- 之后所有属性读写都是「头部帧 → 等 `RCV_RDY` → 加密数据帧 → 等 `RCV_OK`」的两段式事务，
+  **严格串行**；设备会穿插自发推送帧，必须跳过而不能中断事务。
+- 属性名（SIID=2）：1–4 端口数据、5 场景模式、6 息屏时间、9–12 各口倒计时、13 语言、
+  15 USB-A 小电流、16 端口位掩码、19 空闲息屏、20 方向锁、14 进入界面（只写，实测无效）。
+
+## 已知限制
+
+- **一台设备同时只能被一台主机连接**：手机米家 App 或另一台电脑连着时，本程序会连不上
+  （表现为一直「连接中…」或"扫描不到设备"）。请先断开其它主机。
+- 充电器空闲一段时间会停止广播，扫描不到属正常；插上负载或按屏幕即可唤醒。
+- Windows 蓝牙栈偶尔会卡死（扫描到 0 个设备）：界面右下角的「复位蓝牙」按钮可恢复。
+- 写入是否生效只能用「回读」验证；`PIID 14 进入界面` 设备只回 ACK、屏幕不变，已从界面移除。
+
+## 致谢
+
+- 协议实现参考并派生自 [kairui1108/cuktech-ble-ha](https://github.com/kairui1108/cuktech-ble-ha)（MIT），
+  见 `THIRD-PARTY-NOTICES.md`。本项目在其基础上改写了 Windows（bleak）后端，
+  并修复了命令通道的并发缺陷、增加了串行锁与穿插帧容错。
+
+## 许可
+
+[MIT](LICENSE)
