@@ -34,6 +34,23 @@
       </div>
     </section>
 
+    <!-- 登录米家账号（没有 config.json 时出现） -->
+    <section class="card login-card" id="loginCard" hidden>
+      <div class="card-head"><h2>登录米家账号</h2><span class="hint" id="loginHint"></span></div>
+      <div class="login-body">
+        <div class="qr-wrap" id="qrWrap" hidden>
+          <img id="qrImg" alt="米家登录二维码">
+        </div>
+        <p class="login-msg" id="loginMsg">点下面的按钮，用手机米家 App 扫一扫</p>
+        <div class="dev-pick" id="devPick" hidden></div>
+        <div class="login-btns" id="loginBtns">
+          <button class="pill-primary" id="btnLoginQr">扫码登录</button>
+          <button class="pill-ghost" id="btnLoginBrowser">浏览器登录</button>
+          <button class="pill-ghost" id="btnLoginCancel" hidden>取消</button>
+        </div>
+      </div>
+    </section>
+
     <!-- 场景模式 -->
     <section class="card">
       <div class="card-head"><h2>场景模式</h2><span class="hint" id="modeHint"></span></div>
@@ -102,6 +119,9 @@
       <div class="switch-row">
         <div class="sw-label"><span>USB-A 小电流</span><em>给耳机、手表等小电流设备充电</em></div>
         <label class="switch"><input type="checkbox" id="swUsba"><i></i></label>
+      </div>
+      <div class="field">
+        <button class="ghost wide" id="btnRelogin">重新登录米家账号</button>
       </div>
     </section>
 

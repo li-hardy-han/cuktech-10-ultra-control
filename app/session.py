@@ -105,9 +105,27 @@ class DeviceSession:
     # ------------------------------------------------------------------
     # 主循环
     # ------------------------------------------------------------------
+    def has_credentials(self) -> bool:
+        """有没有可用的设备凭据（没登录过就是一个空壳）。"""
+        return bool(self.config.get("mac") and self.config.get("token"))
+
+    async def _idle_until_configured(self) -> None:
+        """没有 mac/token 时不连蓝牙，只等界面把凭据补上。"""
+        while not self._stop.is_set() and not self.has_credentials():
+            self._set_phase("login", "请先登录米家账号")
+            try:
+                await asyncio.wait_for(self._stop.wait(), timeout=1.0)
+            except asyncio.TimeoutError:
+                pass
+
     async def run(self) -> None:
         fail_count = 0
+        self._set_phase("connecting" if self.has_credentials() else "login")
         while not self._stop.is_set():
+            if not self.has_credentials():
+                await self._idle_until_configured()
+                if self._stop.is_set():
+                    break
             try:
                 await self._connect_and_auth()
                 fail_count = 0

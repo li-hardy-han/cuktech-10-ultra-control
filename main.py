@@ -38,16 +38,20 @@ def app_dir() -> Path:
 
 
 def load_config() -> dict:
+    """读 config.json；没有就返回空字典，由界面走登录流程。"""
     cfg_path = app_dir() / "config.json"
     if not cfg_path.exists():
-        alert("找不到 config.json\n\n请先用源码目录运行:\n  python tools/login.py\n"
-              "扫码登录生成 config.json，再把 config.json 放到本程序旁边。")
-        sys.exit(1)
-    cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+        logging.info("没有 config.json，进入登录流程")
+        return {}
+    try:
+        cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+    except Exception as exc:  # noqa: BLE001
+        logging.warning("config.json 读取失败: %s", exc)
+        return {}
     missing = [k for k in REQUIRED if not cfg.get(k)]
     if missing:
-        alert(f"config.json 缺少字段: {', '.join(missing)}")
-        sys.exit(1)
+        logging.warning("config.json 缺少字段: %s", ", ".join(missing))
+        return {}
     return cfg
 
 

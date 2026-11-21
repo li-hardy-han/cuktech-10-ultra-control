@@ -21,6 +21,7 @@ import webview
 
 from . import settings
 from . import tray as tray_mod
+from . import xlogin
 from .session import DeviceSession, PORT_NAMES, SETTING_PIIDS, CAP_PIIDS, PORT_PIIDS
 from .session import _radio_toggle_sync
 
@@ -97,6 +98,56 @@ class Api:
     def __init__(self, session: DeviceSession, opts: dict | None = None) -> None:
         self._session = session
         self._opts = opts if opts is not None else settings.load()
+        # 登录（米家扫码 / 浏览器）——没 config.json 时页面靠它拿凭据
+        self._login = xlogin.LoginManager(
+            settings.base_dir() / "config.json",
+            on_event=self._on_login_event,
+        )
+
+    # ---- 登录 -----------------------------------------------------
+    def _on_login_event(self, state: str, message: str) -> None:
+        log.info("登录状态: %s %s", state, message)
+        if state != "ready":
+            return
+        st = self._login.status()
+        cfg = st.get("config") or {}
+        if not cfg.get("mac") or not cfg.get("token"):
+            return
+        sess = self._session
+        if sess is None:
+            return
+        changed = (sess.config.get("mac") != cfg.get("mac")
+                   or sess.config.get("token") != cfg.get("token"))
+        # 换设备/首次登录：把凭据灌进会话，下一轮就会用它建链
+        sess.config.clear()
+        sess.config.update(cfg)
+        if sess.phase == "ready" and changed:
+            sess.request_reconnect()
+        log.info("已载入设备凭据: %s (%s)", cfg.get("name"), cfg.get("mac"))
+
+    def login_start(self, mode: str = "qr") -> dict:
+        try:
+            return self._login.start("browser" if mode == "browser" else "qr")
+        except Exception as exc:  # noqa: BLE001
+            log.warning("启动登录失败: %s", exc)
+            return self._login.status()
+
+    def login_status(self) -> dict:
+        return self._login.status()
+
+    def login_pick(self, did) -> dict:
+        try:
+            return self._login.pick(str(did))
+        except Exception as exc:  # noqa: BLE001
+            log.warning("选择设备失败: %s", exc)
+            return self._login.status()
+
+    def login_cancel(self) -> dict:
+        try:
+            return self._login.cancel()
+        except Exception as exc:  # noqa: BLE001
+            log.warning("取消登录失败: %s", exc)
+            return self._login.status()
 
     # ---- 状态快照 -------------------------------------------------
     def get_state(self) -> dict[str, Any]:
@@ -107,6 +158,7 @@ class Api:
                 "detail": "会话未启动",
                 "device": {}, "props": {}, "ports": {},
                 "settings": dict(self._opts),
+                "login": self._login.status(),
                 "flyout": bool(_PANEL.get("flyout")),
             }
         return {
@@ -116,6 +168,7 @@ class Api:
             "props": {str(k): v for k, v in s.props.items()},
             "ports": {str(k): dict(v) for k, v in s.ports.items()},
             "settings": dict(self._opts),
+            "login": self._login.status(),
             "flyout": bool(_PANEL.get("flyout")),
         }
 

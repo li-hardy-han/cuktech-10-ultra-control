@@ -16,6 +16,7 @@ const state = {
   props: {},
   ports: {},
   settings: {},
+  login: {},
   ready: false,
 };
 
@@ -81,6 +82,35 @@ function bindStatic() {
   if (btnCollapse) {
     btnCollapse.addEventListener('click', async () => {
       if (api && api.collapse) await api.collapse();
+    });
+  }
+
+  // 登录按钮
+  document.getElementById('btnLoginQr').addEventListener('click', async () => {
+    if (!api || !api.login_start) { toast('未连接后端'); return; }
+    const r = await api.login_start('qr');
+    if (r) { state.login = r; render(); }
+  });
+  document.getElementById('btnLoginBrowser').addEventListener('click', async () => {
+    if (!api || !api.login_start) { toast('未连接后端'); return; }
+    const r = await api.login_start('browser');
+    if (r) state.login = r;
+    toast('已打开浏览器，登录完成后这里会自动接上');
+    render();
+  });
+  document.getElementById('btnLoginCancel').addEventListener('click', async () => {
+    if (!api || !api.login_cancel) return;
+    const r = await api.login_cancel();
+    if (r) { state.login = r; render(); }
+  });
+  const btnRelogin = document.getElementById('btnRelogin');
+  if (btnRelogin) {
+    btnRelogin.addEventListener('click', async () => {
+      if (!api || !api.login_start) { toast('未连接后端'); return; }
+      const r = await api.login_start('qr');
+      if (r) { state.login = r; render(); }
+      const card = document.getElementById('loginCard');
+      if (card) card.scrollIntoView({ block: 'start' });
     });
   }
 }
@@ -193,6 +223,7 @@ function render() {
     connecting: '连接中…',
     authenticating: '认证中…',
     reconnecting: '重连中…',
+    login: '未登录',
     stopped: '已停止',
     idle: '未连接',
   }[state.phase] || state.phase;
@@ -255,6 +286,97 @@ function render() {
   });
   setText('totalPower', ready ? total.toFixed(total >= 100 ? 0 : 1) : '--');
   setText('powerCap', ready ? '当前总输出' : phaseText);
+
+  renderLogin();
+}
+
+const LOGIN_TEXT = {
+  idle: '点下面的按钮，用手机米家 App 扫一扫',
+  waiting: '用米家 App 扫描二维码',
+  fetching: '已扫码，正在获取设备信息…',
+  need_pick: '找到多台设备，请选择要控制的充电器',
+  ready: '登录成功，正在连接充电器…',
+  error: '',
+  cancelled: '已取消登录',
+};
+
+function renderLogin() {
+  const card = document.getElementById('loginCard');
+  if (!card) return;
+  const lg = state.login || {};
+  const st = lg.state || 'idle';
+  const active = ['waiting', 'fetching', 'need_pick', 'error'].includes(st);
+  const show = state.phase === 'login' || active;
+  card.hidden = !show;
+  if (!show) return;
+
+  // 需要登录时把卡片顶到最上面，免得要滚动才看得到二维码
+  const scroller = document.getElementById('scroll');
+  if (scroller && scroller.firstElementChild !== card) scroller.prepend(card);
+
+  const hint = document.getElementById('loginHint');
+  const qrWrap = document.getElementById('qrWrap');
+  const qrImg = document.getElementById('qrImg');
+  const btnQr = document.getElementById('btnLoginQr');
+  const btnBrowser = document.getElementById('btnLoginBrowser');
+  const btnCancel = document.getElementById('btnLoginCancel');
+  const devPick = document.getElementById('devPick');
+
+  const hasQr = st === 'waiting' && !!lg.qr;
+  qrWrap.hidden = !hasQr;
+  if (hasQr && qrImg.getAttribute('src') !== lg.qr) qrImg.setAttribute('src', lg.qr);
+
+  let text = LOGIN_TEXT[st] || lg.message || '';
+  if (st === 'waiting' && typeof lg.remain === 'number' && lg.remain > 0) {
+    text += `（${lg.remain} 秒后失效）`;
+  }
+  if (st === 'error' && lg.message) text = lg.message;
+  setText('loginMsg', text);
+
+  let hintText = '';
+  if (lg.mode === 'browser' && active) hintText = '浏览器登录';
+  else if (st === 'need_pick') hintText = '多设备';
+  hint.textContent = hintText;
+
+  const busy = st === 'fetching';
+  btnQr.hidden = busy || st === 'need_pick';
+  btnQr.textContent = st === 'waiting' ? '换一张' : '扫码登录';
+  btnQr.disabled = busy;
+  btnBrowser.hidden = st === 'need_pick';
+  btnBrowser.disabled = busy;
+  btnCancel.hidden = !active;
+  btnCancel.className = 'pill-ghost' + (btnQr.hidden && btnBrowser.hidden ? ' solo' : '');
+  const btns = document.getElementById('loginBtns');
+  if (btns) btns.classList.toggle('single', btnQr.hidden && btnBrowser.hidden);
+
+  const hadPick = !devPick.hidden;
+  const list = (st === 'need_pick' && Array.isArray(lg.devices)) ? lg.devices : [];
+  if (!list.length) {
+    if (hadPick) devPick.innerHTML = '';
+    devPick.hidden = true;
+  } else {
+    devPick.hidden = false;
+    if (!hadPick || devPick.dataset.count !== String(list.length)) {
+      devPick.dataset.count = String(list.length);
+      devPick.innerHTML = '';
+      list.forEach(d => {
+        const b = document.createElement('button');
+        b.dataset.did = d.did || '';
+        const t = document.createElement('span');
+        t.textContent = d.name || d.model || '未命名设备';
+        const e = document.createElement('em');
+        e.textContent = [d.model, d.mac].filter(Boolean).join(' · ');
+        b.appendChild(t);
+        b.appendChild(e);
+        b.addEventListener('click', async () => {
+          if (!api || !api.login_pick) return;
+          const r = await api.login_pick(b.dataset.did);
+          if (r) { state.login = r; render(); }
+        });
+        devPick.appendChild(b);
+      });
+    }
+  }
 }
 
 function setSwitch(id, on) {
