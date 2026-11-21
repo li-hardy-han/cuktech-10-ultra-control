@@ -146,6 +146,12 @@ class LoginManager:
 
     def cancel(self) -> dict:
         self._cancel.set()
+        client = self._client
+        if client is not None:
+            try:
+                client.stop_poll()      # 让后台长轮询线程别继续轮 5 分钟
+            except Exception:           # noqa: BLE001 - 老版本没有这个方法也无所谓
+                pass
         th = self._thread
         if th and th.is_alive() and th is not threading.current_thread():
             th.join(timeout=1.0)

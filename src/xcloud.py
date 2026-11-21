@@ -254,6 +254,7 @@ class QrCodeXiaomiCloudClient:
         self._long_polling_url: Optional[str] = None
         self._location: Optional[str] = None
         self._timeout: int = 300
+        self._poll_stop: bool = False
 
     def start_qr_login(self) -> dict:
         """Step 1: Get QR code URL, download image, and start background long-poll."""
@@ -294,6 +295,7 @@ class QrCodeXiaomiCloudClient:
         self._poll_result = None
         self._poll_error = None
         self._poll_done = False
+        self._poll_stop = False
         import threading
         t = threading.Thread(target=self._background_poll, daemon=True)
         t.start()
@@ -309,6 +311,10 @@ class QrCodeXiaomiCloudClient:
             _LOGGER.info("Background long-poll started on: %s", self._long_polling_url[:80])
             start_time = time.time()
             while True:
+                if getattr(self, "_poll_stop", False):
+                    _LOGGER.info("Background long-poll stopped by caller")
+                    self._poll_done = True
+                    return
                 try:
                     response = self._session.get(self._long_polling_url, timeout=10)
                 except requests.exceptions.Timeout:
@@ -338,6 +344,10 @@ class QrCodeXiaomiCloudClient:
             _LOGGER.error("Background long-poll exception: %s", e)
             self._poll_error = XiaomiCloudLoginError(f"登录异常: {e}")
             self._poll_done = True
+
+    def stop_poll(self) -> None:
+        """让后台长轮询线程尽快退出（取消登录时用）。"""
+        self._poll_stop = True
 
     def complete_qr_login(self) -> bool:
         """Step 2: Wait for background long-poll to complete, then get serviceToken."""

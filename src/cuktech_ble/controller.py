@@ -203,12 +203,80 @@ class CuktechBLEController:
                            data[2], len(data), data.hex())
             return None
 
-    async def connect(self):
-        """连接到设备。"""
+    async def _find_device(self, timeout=12.0):
+        """先扫到设备对象再连。
+
+        为什么不直接 BleakClient(mac)：bleak 会内部再调
+        find_device_by_address(扫一轮)，这充电头的广播很稀疏（有时几分钟一帧），
+        一轮扫不到就抛 "Device ... was not found"。这里自己控制扫描时长与次数。
+        """
+        try:
+            from bleak import BleakScanner
+        except ImportError:  # pragma: no cover
+            return None
+        try:
+            dev = await BleakScanner.find_device_by_address(self.mac, timeout=timeout)
+            if dev is not None:
+                _LOGGER.info("扫描到设备 %s (rssi 由系统提供)", self.mac)
+            return dev
+        except Exception as exc:  # noqa: BLE001
+            _LOGGER.warning("扫描设备失败: %s", exc)
+            return None
+
+    def _has_miot_service(self) -> bool:
+        """GATT 里有没有 0xFE95（米家服务）。
+
+        实测会连上但只暴露 GAP(1800)+0xAF00 的情况（Windows 缓存了不完整的
+        GATT 表），此时所有 001a/001b/0019/001c 都不存在，后续认证必然失败。
+        """
+        try:
+            services = self.client.services
+        except Exception:  # noqa: BLE001
+            return True                      # 拿不到就别拦，交给后续流程报错
+        if services is None:
+            return True
+        try:
+            uuids = [str(s.uuid).lower() for s in services]
+        except Exception:  # noqa: BLE001
+            return True
+        return any("fe95" in u for u in uuids)
+
+    async def connect(self, attempts: int = 3):
+        """连接到设备（多次尝试：先扫到再连、强制不用缓存的 GATT、校验米家服务）。"""
         _LOGGER.info("Connecting to %s...", self.mac)
         self._disconnected = False
-        self.client = BleakClient(self.mac)
-        await self.client.connect()
+        last_exc = None
+        for attempt in range(1, attempts + 1):
+            device = await self._find_device()
+            if device is None:
+                last_exc = ConnectionError(
+                    f"扫描不到设备 {self.mac}（充电头可能在省电/被别的设备占着连接）")
+                _LOGGER.warning("第 %d/%d 次：%s", attempt, attempts, last_exc)
+                await asyncio.sleep(1.0)
+                continue
+
+            self.client = BleakClient(
+                device,
+                timeout=25.0,
+                winrt={"use_cached_services": False},   # 别用 Windows 缓存的旧 GATT
+            )
+            await self.client.connect()
+            if self._has_miot_service():
+                break
+
+            _LOGGER.warning("第 %d/%d 次：连上了但 GATT 里没有米家服务(0xFE95)，重连一次",
+                            attempt, attempts)
+            last_exc = ConnectionError(
+                "连上了但读不到米家服务(0xFE95)，通常是蓝牙缓存残留或充电头蓝牙异常"
+                "（拔插一下电源可恢复）")
+            try:
+                await self.client.disconnect()
+            except Exception:  # noqa: BLE001
+                pass
+            self.client = None
+            await asyncio.sleep(1.5)
+        if self.client is None:
+            raise last_exc or ConnectionError(f"连接 {self.mac} 失败")
         # NOTE: Bleak 3.x removed set_disconnected_callback / on_disconnect — there
         # is no callback API. Link loss is instead detected in the main loop by
         # polling `client.is_connected` (Bleak 3.x keeps it updated from BlueZ
@@ -231,6 +299,7 @@ class CuktechBLEController:
 
         # 订阅通知通道 — 对齐米家时序:
         # 第一批: cmd_recv, cmd_send, dev_info
+        subscribed = 0
         for char, name in [
             (CHAR_CMD_RECV, "cmd_recv"),
             (CHAR_CMD_SEND, "cmd_send"),
@@ -238,14 +307,27 @@ class CuktechBLEController:
         ]:
             try:
                 await self.client.start_notify(char, self._make_notify_handler(name))
+                subscribed += 1
             except Exception as e:
                 _LOGGER.warning("Failed to subscribe %s: %s", name, e)
 
         # 第二批: auth_data (密钥交换前订阅)
         try:
             await self.client.start_notify(CHAR_AUTH_DATA, self._make_notify_handler("auth_data"))
+            subscribed += 1
         except Exception as e:
             _LOGGER.warning("Failed to subscribe auth_data: %s", e)
+
+        if subscribed == 0:
+            # 0xFE95 的通道一个都订阅不上 → 这条链路必然是废的，早点断掉重连，
+            # 别拖到认证阶段报 "Characteristic 00000010 was not found!"
+            try:
+                await self.client.disconnect()
+            except Exception:  # noqa: BLE001
+                pass
+            self.client = None
+            raise ConnectionError(
+                "连上后所有米家通道都订阅失败（GATT 表不完整），需要重连")
 
         _LOGGER.info("Notification channels subscribed (deferred auth_ctrl)")
 
