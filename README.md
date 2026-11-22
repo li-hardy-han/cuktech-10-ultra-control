@@ -71,6 +71,11 @@ run.bat
 
 `run.bat` 等价于 `python main.py`。
 
+> 装依赖时如果卡在 `proxy_tools` 的「Installing build dependencies」，先
+> `pip install setuptools wheel`，再
+> `pip install --no-build-isolation -r requirements.txt`。
+> 国内网络慢可以加 `-i https://mirrors.aliyun.com/pypi/simple/`。
+
 ### 方式 C：自己打包成 exe
 
 ```
