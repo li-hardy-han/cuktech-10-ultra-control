@@ -11,6 +11,10 @@ from pathlib import Path
 
 log = logging.getLogger("cuktech.settings")
 
+APP_NAME = "Cuktech10U"
+AUTOSTART_FLAG = "--autostart"
+RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+
 # 第 4 口 = USB-A（PIID 16 的 bit3）
 PORT_A_INDEX = 3
 PORT_ENABLE_PIID = 16
@@ -21,6 +25,9 @@ DEFAULTS = {
     "close_to_tray": True,      # 点窗口右上角 × 时收到托盘，而不是退出
     # 面板模式：贴着任务栏右下角弹出的小窗口（无边框、置顶、点到别处就收起）
     "flyout": True,
+    # 开机自启（写到 HKCU 的 Run 项，不需要管理员权限）
+    "auto_start": False,        # 随 Windows 启动
+    "start_minimized": True,    # 自启时不弹面板，只留托盘图标
 }
 
 
@@ -71,3 +78,78 @@ def save(settings: dict) -> None:
         )
     except Exception as exc:  # noqa: BLE001
         log.warning("写入 settings.json 失败: %s", exc)
+
+
+# ---- 开机自启 ----------------------------------------------------
+
+def _launch_command() -> str:
+    """写进注册表 Run 项的命令行（带 --autostart，让程序知道自己是被自启的）。"""
+    if getattr(sys, "frozen", False):
+        return f'"{Path(sys.executable).resolve()}" {AUTOSTART_FLAG}'
+    exe = Path(sys.executable).resolve()
+    pythonw = exe.with_name("pythonw.exe")          # 无控制台窗口
+    if pythonw.exists():
+        exe = pythonw
+    return f'"{exe}" "{base_dir() / "main.py"}" {AUTOSTART_FLAG}'
+
+
+def autostart_enabled() -> bool:
+    try:
+        import winreg
+
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
+            value, _ = winreg.QueryValueEx(key, APP_NAME)
+            return bool(value)
+    except FileNotFoundError:
+        return False
+    except OSError as exc:
+        log.debug("读取自启项失败: %s", exc)
+        return False
+
+
+def _points_to_us(value: str) -> bool:
+    """注册表里的命令行是不是指向这个程序（源目录 / exe 都算）。"""
+    text = str(value or "").lower()
+    candidates = []
+    try:
+        if getattr(sys, "frozen", False):
+            candidates.append(str(Path(sys.executable).resolve()))
+        else:
+            candidates.append(str(base_dir().resolve()))
+            candidates.append(str(Path(sys.executable).resolve()))
+    except OSError:
+        pass
+    return any(c.lower() in text for c in candidates if c)
+
+
+def set_autostart(on: bool) -> bool:
+    try:
+        import winreg
+
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0,
+                            winreg.KEY_SET_VALUE | winreg.KEY_QUERY_VALUE) as key:
+            if on:
+                winreg.SetValueEx(key, APP_NAME, 0, winreg.REG_SZ, _launch_command())
+            else:
+                # 只删自己写的那条，别把别的副本（或用户手写的）顶掉
+                try:
+                    current, _ = winreg.QueryValueEx(key, APP_NAME)
+                except FileNotFoundError:
+                    current = ""
+                if current and not _points_to_us(current):
+                    log.info("自启项指向别处，保持不动: %s", current)
+                    return True
+                try:
+                    winreg.DeleteValue(key, APP_NAME)
+                except FileNotFoundError:
+                    pass
+        log.info("开机自启 = %s", on)
+        return True
+    except OSError as exc:
+        log.warning("设置开机自启失败: %s", exc)
+        return False
+
+
+def sync_autostart(opts: dict) -> bool:
+    """按设置把注册表自启项对齐（程序挪目录/改名后也能修好）。"""
+    return set_autostart(bool(opts.get("auto_start")))

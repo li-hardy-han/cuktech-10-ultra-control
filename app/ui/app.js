@@ -113,6 +113,10 @@ function bindStatic() {
       if (card) card.scrollIntoView({ block: 'start' });
     });
   }
+
+  // 开机自启相关（这两项是本地偏好，与设备无关）
+  bindSetting('swAutoStart', 'auto_start');
+  bindSetting('swStartMin', 'start_minimized');
 }
 
 function bindSetting(id, key) {
@@ -257,6 +261,8 @@ function render() {
   setSwitch('swIdle', state.props[19] === 1);
   setSwitch('swOrient', state.props[20] === 1);
   setSwitch('swUsba', state.props[15] === 1);
+  setSwitch('swAutoStart', !!state.settings.auto_start);
+  setSwitch('swStartMin', state.settings.start_minimized !== false);
 
   // 端口
   const mask = typeof state.props[16] === 'number' ? state.props[16] : 15;

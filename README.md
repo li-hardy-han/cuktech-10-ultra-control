@@ -53,6 +53,16 @@
   如果开过开机自启，先在面板「其它 → 随 Windows 启动」里关掉，或删注册表
   `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\Cuktech10U`。
 
+#### 它出现在哪里？
+
+- **任务栏上没有按钮**（故意的：小面板是"工具窗口"，不占任务栏位置、也不进 Alt+Tab）。
+  要看它去**右下角通知区域**找那个黑色 `M` 图标，单击弹出面板，再单击收起。
+- 托盘图标被折叠进 `^` 里了的话，把它拖到任务栏上就能固定显示。
+- **重启电脑后默认不会自己出现**。想让它开机就在，打开面板 →「其它」→ 把
+  **「随 Windows 启动」**打开（写入 `HKCU` 的 Run 项，不需要管理员权限）；
+  同时建议开着**「启动时不弹面板」**，开机后就只安静待在托盘里。
+  这两项存在 `settings.json` 里，所以重启之后仍然有效。
+
 ### 方式 B：源码运行
 
 前置条件：
@@ -134,12 +144,15 @@ python tools/login.py
 `settings.json`（界面偏好，程序自动创建）：
 
 ```json
-{ "tray_icon": true, "close_to_tray": true, "flyout": true }
+{ "tray_icon": true, "close_to_tray": true, "flyout": true,
+  "auto_start": false, "start_minimized": true }
 ```
 
 - `tray_icon`：是否常驻托盘
 - `close_to_tray`：点窗口关闭按钮时收进托盘（`false` = 直接退出）
 - `flyout`：`true` = 贴任务栏的小面板；`false` = 普通大窗口（带标题栏、可缩放）
+- `auto_start`：随 Windows 启动（面板里开关即可，等价于写注册表 Run 项）
+- `start_minimized`：被自启（或带 `--autostart` 启动）时不弹面板，只留托盘图标
 
 ## 命令行工具
 

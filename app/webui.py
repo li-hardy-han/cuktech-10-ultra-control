@@ -103,6 +103,11 @@ class Api:
             settings.base_dir() / "config.json",
             on_event=self._on_login_event,
         )
+        # 用设置里的值对齐注册表（换了机器 / 挪了目录也能修好自启项）
+        try:
+            settings.sync_autostart(self._opts)
+        except Exception as exc:  # noqa: BLE001
+            log.debug("同步开机自启失败: %s", exc)
 
     # ---- 登录 -----------------------------------------------------
     def _on_login_event(self, state: str, message: str) -> None:
@@ -180,6 +185,8 @@ class Api:
         self._opts[key] = settings.cast(key, value)
         settings.save(self._opts)
         log.info("设置 %s = %s", key, self._opts[key])
+        if key == "auto_start":
+            settings.sync_autostart(self._opts)
         return dict(self._opts)
 
     # ---- 写入 -----------------------------------------------------
@@ -310,7 +317,7 @@ def _set_port_now(session: DeviceSession, index: int, on: bool) -> None:
         log.warning("托盘动作失败: %s", exc)
 
 
-def run(config: dict) -> None:
+def run(config: dict, *, autostart: bool = False) -> None:
     events: "queue.Queue[tuple]" = queue.Queue(maxsize=4096)
     session = DeviceSession(config, events)
     opts = settings.load()
@@ -318,6 +325,8 @@ def run(config: dict) -> None:
 
     window_title = str(config.get("name") or "酷态科 10U")
     use_tray = bool(opts.get("tray_icon", True))
+    # 开机自启时不弹面板，只在托盘里待着
+    start_minimized = bool(autostart and opts.get("start_minimized", True))
 
     # 面板模式：贴着任务栏右下角的小窗（无边框 / 置顶 / 失焦自动收起）
     flyout = bool(opts.get("flyout", True))
@@ -343,6 +352,8 @@ def run(config: dict) -> None:
         resizable=not flyout,
         frameless=flyout,
         on_top=flyout,
+        hidden=start_minimized and use_tray,
+        minimized=start_minimized and not use_tray,
         x=win_x,
         y=win_y,
     )
@@ -535,7 +546,7 @@ def run(config: dict) -> None:
             threading.Thread(target=_delayed_align, name="panel-align", daemon=True).start()
         if tray is not None:
             tray.start()
-        if flyout:
+        if flyout and not start_minimized:
             _show_panel()
         if flyout:
             threading.Thread(target=_watch_focus, name="panel-focus", daemon=True).start()

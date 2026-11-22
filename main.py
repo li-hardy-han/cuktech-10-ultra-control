@@ -80,7 +80,8 @@ def setup_logging() -> None:
 def main() -> None:
     setup_logging()
     cfg = load_config()
-    logging.info("启动: argv=%s", sys.argv[1:])
+    autostart = "--autostart" in sys.argv
+    logging.info("启动: autostart=%s argv=%s", autostart, sys.argv[1:])
 
     if "--scan" in sys.argv:
         from app import scancli
@@ -97,7 +98,7 @@ def main() -> None:
         App(cfg).mainloop()
     else:
         from app import webui
-        webui.run(cfg)
+        webui.run(cfg, autostart=autostart)
 
 
 if __name__ == "__main__":
