@@ -1,0 +1,8 @@
+﻿# 运行时依赖（Windows 10/11）
+bleak>=0.22,<4
+pywebview>=5.0
+pystray>=0.19
+pillow>=10.0
+cryptography>=42.0
+pycryptodome>=3.20
+requests>=2.31

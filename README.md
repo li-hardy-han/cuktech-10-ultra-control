@@ -38,16 +38,55 @@
 > 协议里没有图片上传通道；能改的只有上面那些设置（息屏、方向、语言）。
 > 想要能放图片/动图的屏，是另一款产品（酷态科 AP01 万象屏）。
 
-## 使用
+## 安装
 
-### 0. 准备
+### 方式 A：下载打包好的 exe（推荐，不用装 Python）
+
+1. 打开 [Releases](https://github.com/li-hardy-han/cuktech-10-ultra-control/releases) 页面，
+   下载最新的 `Cuktech10U.exe`
+2. 单独建个文件夹放它（比如 `D:\Cuktech10U\`），双击运行
+3. 托盘出现图标后，单击图标弹出面板 → 扫码登录米家账号 → 自动连上充电器
+
+- 首次运行 Windows 可能弹「Windows 已保护你的电脑」，点「更多信息 → 仍要运行」。
+  程序没有代码签名，这是正常的。
+- **卸载**：退出程序后删掉那个 exe，以及它旁边自动生成的 `config.json`、`settings.json`、`app.log`。
+  如果开过开机自启，先在面板「其它 → 随 Windows 启动」里关掉，或删注册表
+  `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\Cuktech10U`。
+
+### 方式 B：源码运行
+
+前置条件：
 
 - Windows 10 / 11，带 BLE 的蓝牙适配器（笔记本内置的通常就行）
 - 界面基于 WebView2（Win11 和多数 Win10 自带；缺的话装
   [Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)）
-- 源码运行需要 Python 3.12：`pip install bleak pywebview pystray pillow`
+- Python 3.12
 
-### 1. 登录小米账号拿凭据（只需一次）
+```bat
+git clone https://github.com/li-hardy-han/cuktech-10-ultra-control.git
+cd cuktech-10-ultra-control
+pip install -r requirements.txt
+run.bat
+```
+
+`run.bat` 等价于 `python main.py`。
+
+### 方式 C：自己打包成 exe
+
+```
+build.bat
+```
+
+生成 `dist\Cuktech10U.exe`（单文件，无需装 Python）。需要额外 `pip install pyinstaller`。
+第一次运行会在面板里引导你扫码登录，登录后 `config.json` 就写在 exe 旁边；
+也可以提前把它放好，启动后直接连。
+
+### 兼容性
+
+目前只在 **酷态科 10 号 Ultra**（`njcuk.fitting.ad1204`，固件 `2.1.2_0073`）上验证过。
+同系列其他型号可能能用（协议相同），但没测过，不保证。
+
+## 首次运行：登录小米账号（只需一次）
 
 **推荐：直接在软件里登录。** 第一次启动（旁边没有 `config.json`）时，面板顶部会出现
 「登录米家账号」卡片：
@@ -71,20 +110,6 @@ python tools/login.py
 
 - 这些凭据**等同于这台设备的控制权**，不要提交到仓库、不要发给别人。
 - 换手机号、重新绑定设备、解绑后重绑，都需要重新登录一次。
-
-### 2. 启动
-
-- 双击 `run.bat`，或 `python main.py`
-- 托盘出现图标 → 单击弹出面板
-
-### 3. 打包成 exe（可选）
-
-```
-build.bat
-```
-
-生成 `dist\Cuktech10U.exe`（单文件，无需装 Python）。第一次运行会在面板里引导你扫码登录，
-登录后 `config.json` 就写在 exe 旁边；也可以提前把它放好，启动后直接连。
 
 ## 配置文件
 
