@@ -28,6 +28,8 @@ DEFAULTS = {
     # 开机自启（写到 HKCU 的 Run 项，不需要管理员权限）
     "auto_start": False,        # 随 Windows 启动
     "start_minimized": True,    # 自启时不弹面板，只留托盘图标
+    # 24 小时记录：每隔多少秒把四口电压/电流/功率写一行 CSV（logs/monitor-*.csv）
+    "monitor_interval": 10,
 }
 
 

@@ -146,6 +146,15 @@ function bindStatic() {
   // 开机自启相关（这两项是本地偏好，与设备无关）
   bindSetting('swAutoStart', 'auto_start');
   bindSetting('swStartMin', 'start_minimized');
+
+  const btnLogs = document.getElementById('btnOpenLogs');
+  if (btnLogs) {
+    btnLogs.addEventListener('click', async () => {
+      if (!api || !api.open_logs) { toast('未连接后端'); return; }
+      const ok = await api.open_logs();
+      if (!ok) toast('打不开记录文件夹');
+    });
+  }
 }
 
 function bindSetting(id, key) {
@@ -323,6 +332,23 @@ function render() {
   setText('powerCap', ready ? '当前总输出' : phaseText);
 
   renderLogin();
+  renderMonitor();
+}
+
+function renderMonitor() {
+  const line = document.getElementById('monLine');
+  const hint = document.getElementById('monHint');
+  if (!line) return;
+  const mon = state.monitor || {};
+  if (!mon.dir) { line.textContent = '未启用'; return; }
+  if (hint) hint.textContent = mon.interval ? `${mon.interval} 秒一条` : '';
+  if (state.phase !== 'ready') { line.textContent = '未连接，暂停记录'; return; }
+  const rows = mon.rows || 0;
+  const peakV = mon.peak_v || 0;
+  const peakW = mon.peak_w || 0;
+  const alerts = mon.alerts || 0;
+  line.innerHTML = `今日已记录 <b>${rows}</b> 条 · 峰值 ${peakV.toFixed(1)} V / ${peakW.toFixed(1)} W` +
+    (alerts ? ` · <b>异常 ${alerts}</b>` : '');
 }
 
 const LOGIN_TEXT = {

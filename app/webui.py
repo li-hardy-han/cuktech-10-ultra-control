@@ -20,6 +20,7 @@ from typing import Any, Optional
 import webview
 
 from . import memtune
+from . import monitor as monitor_mod
 from . import settings
 from . import tray as tray_mod
 from . import xlogin
@@ -71,6 +72,8 @@ PHASE_TEXT = {
 
 # 面板（flyout）模式下的共享状态：页面上的「收起」按钮 → 隐藏窗口
 _PANEL: dict[str, Any] = {"flyout": False, "collapse": None}
+# 24 小时记录器（run() 里创建；Api.get_state 只读它的统计）
+_MON: Optional["monitor_mod.Monitor"] = None
 
 
 def _work_area() -> tuple[int, int, int, int]:
@@ -155,6 +158,20 @@ class Api:
             log.warning("取消登录失败: %s", exc)
             return self._login.status()
 
+    # ---- 24 小时记录 -----------------------------------------------
+    def open_logs(self) -> bool:
+        """在资源管理器里打开记录文件夹。"""
+        mon = _MON
+        if mon is None:
+            return False
+        try:
+            mon.dir.mkdir(parents=True, exist_ok=True)
+            os.startfile(str(mon.dir))      # noqa: S606  (Windows 专用)
+            return True
+        except Exception as exc:  # noqa: BLE001
+            log.warning("打开记录文件夹失败: %s", exc)
+            return False
+
     # ---- 状态快照 -------------------------------------------------
     def get_state(self) -> dict[str, Any]:
         s = self._session
@@ -165,6 +182,7 @@ class Api:
                 "device": {}, "props": {}, "ports": {},
                 "settings": dict(self._opts),
                 "login": self._login.status(),
+                "monitor": _MON.status() if _MON is not None else {},
                 "flyout": bool(_PANEL.get("flyout")),
             }
         return {
@@ -175,6 +193,7 @@ class Api:
             "ports": {str(k): dict(v) for k, v in s.ports.items()},
             "settings": dict(self._opts),
             "login": self._login.status(),
+            "monitor": _MON.status() if _MON is not None else {},
             "flyout": bool(_PANEL.get("flyout")),
         }
 
@@ -267,12 +286,21 @@ async def _ensure_mask(sess) -> int | None:
     return mask if isinstance(mask, int) else None
 
 
-def _pump_events(events: "queue.Queue[tuple]", window) -> None:
-    """把会话事件转成页面调用。"""
+def _pump_events(events: "queue.Queue[tuple]", window,
+                 session: Optional[DeviceSession] = None,
+                 mon: Optional["monitor_mod.Monitor"] = None) -> None:
+    """把会话事件转成页面调用；顺手把最新状态喂给 24 小时记录。"""
     while True:
         try:
             ev = events.get(timeout=0.5)
         except queue.Empty:
+            ev = None
+        if mon is not None and session is not None:
+            try:
+                mon.feed(session.phase, session.props, session.ports)
+            except Exception:  # noqa: BLE001
+                pass
+        if ev is None:
             continue
         kind = ev[0]
         try:
@@ -371,6 +399,13 @@ def run(config: dict, *, autostart: bool = False) -> None:
     if start_minimized:
         trimmer.hidden()
         _PANEL["live"] = False    # 开机就躲在托盘里：一开始就别让页面轮询
+
+    # 24 小时记录：面板收起来也照记（托盘常驻场景才是主要用途）
+    global _MON
+    _MON = monitor_mod.Monitor(settings.base_dir(),
+                               interval=float(opts.get("monitor_interval") or 10.0))
+    mon = _MON
+    mon.start()
 
     def _keep_foreground() -> None:
         """刚弹出来时尽量把焦点抢过来（抢到之前不做失焦收起，避免一显示就自己消失）。"""
@@ -513,7 +548,7 @@ def run(config: dict, *, autostart: bool = False) -> None:
     def _start_session() -> None:
         t = threading.Thread(target=session.start, name="ble-session", daemon=True)
         t.start()
-        _pump_events(events, window)
+        _pump_events(events, window, session, mon)
 
     threading.Thread(target=_start_session, name="event-pump", daemon=True).start()
 
@@ -587,6 +622,10 @@ def run(config: dict, *, autostart: bool = False) -> None:
     memtune.browser_args()          # 必须在 webview.start() 之前
     webview.start(debug=False, icon=icon, func=_after_start)
     trimmer.stop()
+    try:
+        mon.stop()
+    except Exception:  # noqa: BLE001
+        pass
     if tray is not None:
         tray.stop()
     session.request_stop()
