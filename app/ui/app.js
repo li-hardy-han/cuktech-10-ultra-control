@@ -16,6 +16,7 @@ const state = {
   props: {},
   ports: {},
   settings: {},
+  watchdog: {},
   login: {},
   ready: false,
 };
@@ -36,7 +37,12 @@ function boot() {
   bindStatic();
   if (MOCK) applyMock();
   refreshAll();
-  setInterval(refreshAll, 2000);
+  // 面板收起时（窗口不可见）不要去轮询：省 CPU，也让内存能真正回收掉；
+  // 一展开（visibilitychange）立刻拉一次最新状态。
+  setInterval(() => { if (!document.hidden) refreshAll(); }, 2000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) refreshAll();
+  });
   // 初始停在顶部（避免控件获得焦点后被浏览器滚动）
   scrollTop();
 }
@@ -114,9 +120,25 @@ function bindStatic() {
     });
   }
 
-  // 开机自启相关（这两项是本地偏好，与设备无关）
+  // 自动化开关
   bindSetting('swAutoStart', 'auto_start');
   bindSetting('swStartMin', 'start_minimized');
+  bindSetting('swCheckA', 'check_a_on_boot');
+  bindSetting('swKeepA', 'keep_a_on');
+  bindSetting('swShutdownA', 'a_off_on_shutdown');
+  // 看门狗
+  bindSetting('swDogOn', 'watchdog_enabled');
+  bindSetting('swDogClose', 'watchdog_close_a');
+  bindSetting('swDogOpen', 'watchdog_open_a');
+  bindSetting('swDogPassive', 'watchdog_passive');
+  bindText('dogHost', 'watchdog_host');
+  bindSelect('dogInterval', 'watchdog_interval');
+  bindSelect('dogOffline', 'watchdog_offline_secs');
+  document.getElementById('btnTestShutdown').addEventListener('click', async () => {
+    if (!api || !api.test_shutdown) { toast('未连接'); return; }
+    const ok = await api.test_shutdown();
+    toast(ok ? '已执行关机动作（关闭 A 口）' : '测试未执行，请先连接设备');
+  });
 }
 
 function bindSetting(id, key) {
@@ -261,8 +283,37 @@ function render() {
   setSwitch('swIdle', state.props[19] === 1);
   setSwitch('swOrient', state.props[20] === 1);
   setSwitch('swUsba', state.props[15] === 1);
-  setSwitch('swAutoStart', !!state.settings.auto_start);
-  setSwitch('swStartMin', state.settings.start_minimized !== false);
+
+  // 自动化设置
+  const st = state.settings || {};
+  setSwitch('swAutoStart', !!st.auto_start);
+  setSwitch('swStartMin', st.start_minimized !== false);
+  setSwitch('swCheckA', !!st.check_a_on_boot);
+  setSwitch('swKeepA', !!st.keep_a_on);
+  setSwitch('swShutdownA', !!st.a_off_on_shutdown);
+  const autoHint = document.getElementById('autoHint');
+  if (autoHint) {
+    autoHint.textContent = st.auto_start ? '随系统启动' : '需开启自启';
+  }
+
+  // 看门狗
+  setSwitch('swDogOn', !!st.watchdog_enabled);
+  setSwitch('swDogClose', st.watchdog_close_a !== false);
+  setSwitch('swDogOpen', !!st.watchdog_open_a);
+  setSwitch('swDogPassive', !!st.watchdog_passive);
+  const hostEl = document.getElementById('dogHost');
+  if (hostEl && document.activeElement !== hostEl) {
+    hostEl.value = st.watchdog_host || '';
+  }
+  const ivEl = document.getElementById('dogInterval');
+  if (ivEl) ivEl.value = String(st.watchdog_interval || 15);
+  const offEl = document.getElementById('dogOffline');
+  if (offEl) offEl.value = String(st.watchdog_offline_secs || 90);
+  const dogHint = document.getElementById('dogHint');
+  if (dogHint) {
+    const wd = state.watchdog || {};
+    dogHint.textContent = wd.note || (st.watchdog_enabled ? '待检测' : '未启用');
+  }
 
   // 端口
   const mask = typeof state.props[16] === 'number' ? state.props[16] : 15;
@@ -320,6 +371,7 @@ function renderLogin() {
   const scroller = document.getElementById('scroll');
   if (scroller && scroller.firstElementChild !== card) scroller.prepend(card);
 
+  const msg = document.getElementById('loginMsg');
   const hint = document.getElementById('loginHint');
   const qrWrap = document.getElementById('qrWrap');
   const qrImg = document.getElementById('qrImg');
@@ -452,9 +504,17 @@ function toast(msg) {
 /* 预览用假数据（仅 ?mock 时启用，不影响真机）                          */
 /* ------------------------------------------------------------------ */
 function applyMock() {
-  state.settings = { tray_icon: true, close_to_tray: true, flyout: true };
+  state.settings = {
+    auto_start: true, start_minimized: true, check_a_on_boot: true,
+    keep_a_on: false, a_off_on_shutdown: true,
+    watchdog_enabled: true, watchdog_host: '192.168.1.20',
+    watchdog_interval: 15, watchdog_offline_secs: 90,
+    watchdog_close_a: true, watchdog_open_a: false, watchdog_passive: true,
+  };
+  state.watchdog = { enabled: true, host: '192.168.1.20', online: true,
+                     note: '192.168.1.20 在线' };
   state.phase = 'ready';
-  state.device = { name: '酷态科 10U', model: 'njcuk.fitting.ad1204', fw: '2.1.2_0073' };
+  state.device = { name: '翰的10U', model: 'njcuk.fitting.ad1204', fw: '2.1.2_0073' };
   state.props = { 5: 1, 6: 1, 13: 1, 15: 0, 16: 15, 19: 1, 20: 0, 9: 0, 10: 15, 11: 0, 12: 0 };
   state.ports = {
     1: { voltage: 20.0, current: 3.0, power: 60.0, active: true, protocol: 'PD' },
@@ -462,6 +522,22 @@ function applyMock() {
     3: { voltage: 5.1, current: 0.4, power: 2.0, active: true, protocol: '5V' },
     4: { voltage: 0, current: 0, power: 0, active: false, protocol: 'idle' },
   };
+  // ?mock=login → 预览登录卡片
+  if (location.search.includes('login')) {
+    state.phase = 'login';
+    state.detail = '请先登录米家账号';
+    state.login = { state: 'waiting', mode: 'qr', remain: 288,
+                    qr: 'charger.png', devices: [] };
+    if (location.search.includes('pick')) {
+      state.login = {
+        state: 'need_pick', mode: 'qr', remain: 0, qr: 'charger.png',
+        devices: [
+          { did: 'blt.1', name: '翰的10U', model: 'njcuk.fitting.ad1204', mac: '3C:CD:73:16:6A:3A' },
+          { did: 'blt.2', name: '书房充电器', model: 'njcuk.fitting.ad1204', mac: '3C:CD:73:16:6A:3B' },
+        ],
+      };
+    }
+  }
   render();
 }
 
