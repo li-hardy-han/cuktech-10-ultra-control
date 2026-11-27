@@ -176,6 +176,7 @@ app/
   session.py            BLE 会话线程：连接、认证、推送、重连、无线电复位
   webui.py              pywebview 桥 + 小面板/托盘逻辑
   xlogin.py             米家登录流程（扫码 / 浏览器登录，写 config.json）
+  memtune.py            内存优化：WebView2 启动参数 + 面板收起后回收工作集
   tray.py               托盘图标（pystray）
   settings.py           界面偏好持久化
   gui.py                旧的 tkinter 界面（--tk）
@@ -211,6 +212,20 @@ tools/                  登录、扫描、探针、图标/图片生成脚本
   以及失败后自动复位蓝牙无线电。
 - Windows 蓝牙栈偶尔会卡死（扫描到 0 个设备）：界面右下角的「复位蓝牙」按钮可恢复。
 - 写入是否生效只能用「回读」验证；`PIID 14 进入界面` 设备只回 ACK、屏幕不变，已从界面移除。
+
+## 资源占用
+
+界面用的是 WebView2（Chromium 内核），挂起来就有六七个进程。程序大部分时间只是待在托盘里，
+所以面板一收起，3 秒后会把整棵进程树的工作集交还系统（`EmptyWorkingSet`），
+再展开时按需换回内存，只多一点点延迟。
+
+| 状态 | 内存（工作集） |
+| --- | --- |
+| 面板收起、常驻托盘 | **约 60–70 MB** |
+| 面板展开、正在看 | 约 180 MB |
+
+另外给 WebView2 传了 `--disable-breakpad`、`--disable-background-networking` 等参数，
+少开崩溃转储/后台更新这些用不上的进程（实现见 `app/memtune.py`）。
 
 ## 致谢
 

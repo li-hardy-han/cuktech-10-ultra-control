@@ -19,6 +19,7 @@ from typing import Any, Optional
 
 import webview
 
+from . import memtune
 from . import settings
 from . import tray as tray_mod
 from . import xlogin
@@ -362,6 +363,11 @@ def run(config: dict, *, autostart: bool = False) -> None:
     panel = {"visible": False, "shown_at": 0.0, "armed": False,
              "hidden_at": 0.0, "hidden_by_focus": False}
 
+    # 内存：面板收起来之后把工作集交还系统（WebView2 平时三四百 MB，闲着不该占着）
+    trimmer = memtune.Trimmer(delay=3.0, repeat=90.0)
+    if start_minimized:
+        trimmer.hidden()
+
     def _keep_foreground() -> None:
         """刚弹出来时尽量把焦点抢过来（抢到之前不做失焦收起，避免一显示就自己消失）。"""
         for _ in range(8):
@@ -403,6 +409,7 @@ def run(config: dict, *, autostart: bool = False) -> None:
         panel["shown_at"] = time.monotonic()
         panel["armed"] = False
         panel["hidden_by_focus"] = False
+        trimmer.shown()          # 显示期间不回收，免得展开卡顿
         log.info("面板：显示")
         threading.Thread(target=_keep_foreground, name="panel-focus", daemon=True).start()
 
@@ -412,6 +419,7 @@ def run(config: dict, *, autostart: bool = False) -> None:
         panel["armed"] = False
         panel["hidden_at"] = time.monotonic()
         panel["hidden_by_focus"] = by_focus
+        trimmer.hidden()         # 收起 3 秒后回收内存
         log.info("面板：收起")
 
     def _toggle_panel() -> None:
@@ -551,7 +559,10 @@ def run(config: dict, *, autostart: bool = False) -> None:
         if flyout:
             threading.Thread(target=_watch_focus, name="panel-focus", daemon=True).start()
 
+    trimmer.start()
+    memtune.browser_args()          # 必须在 webview.start() 之前
     webview.start(debug=False, icon=icon, func=_after_start)
+    trimmer.stop()
     if tray is not None:
         tray.stop()
     session.request_stop()
