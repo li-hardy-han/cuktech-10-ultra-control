@@ -1,4 +1,4 @@
-/* 酷态科 10U 控制台 — 界面逻辑（WebView2 桥接 pywebview） */
+﻿/* 酷态科 10U 控制台 — 界面逻辑（WebView2 桥接 pywebview） */
 'use strict';
 
 const PORT_META = [
@@ -31,16 +31,40 @@ window.addEventListener('pywebviewready', () => {
 /* ------------------------------------------------------------------ */
 /* 初始化                                                              */
 /* ------------------------------------------------------------------ */
+let pollTimer = null;
+function startPolling() {
+  if (pollTimer === null) pollTimer = setInterval(refreshAll, 2000);
+}
+function stopPolling() {
+  if (pollTimer !== null) { clearInterval(pollTimer); pollTimer = null; }
+}
+
+// Python 侧调：面板收起时把轮询彻底停掉（不依赖 document.hidden，WebView2 有时
+// 在窗口被隐藏后仍认为自己可见）。
+window.setPaused = function (paused) {
+  if (paused) {
+    stopPolling();
+  } else {
+    refreshAll();
+    startPolling();
+  }
+};
+
 function boot() {
   buildPorts();
   bindStatic();
   if (MOCK) applyMock();
   refreshAll();
-  // 面板收起时（窗口不可见）不要去轮询：省 CPU，也让内存能真正回收掉；
-  // 一展开（visibilitychange）立刻拉一次最新状态。
-  setInterval(() => { if (!document.hidden) refreshAll(); }, 2000);
+  // 面板收起时干脆停掉轮询（连定时器都不留）：省 CPU，也让回收掉的内存不会
+  // 被自己又摸热；一展开（visibilitychange）立刻拉一次最新状态再接着轮询。
+  startPolling();
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) refreshAll();
+    if (document.hidden) {
+      stopPolling();
+    } else {
+      refreshAll();
+      startPolling();
+    }
   });
   // 初始停在顶部（避免控件获得焦点后被浏览器滚动）
   scrollTop();

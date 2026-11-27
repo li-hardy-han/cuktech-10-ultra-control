@@ -1,4 +1,4 @@
-"""酷态科 10U 控制台 — 新版界面（WebView2 / pywebview）。
+﻿"""酷态科 10U 控制台 — 新版界面（WebView2 / pywebview）。
 
 界面用 HTML+CSS 实现（贴近米家 App 的观感），Python 侧只负责：
 - 持有 DeviceSession（BLE 线程）
@@ -288,6 +288,8 @@ def _pump_events(events: "queue.Queue[tuple]", window) -> None:
                 payload = {"kind": "toast", "value": ev[1]}
             else:
                 continue
+            if not _PANEL.get("live", True):
+                continue        # 面板收起时不必推给页面：省 CPU，也让内存真能回收掉
             window.evaluate_js(f"window.pushEvent({json.dumps(payload, ensure_ascii=False)})")
         except Exception:  # noqa: BLE001
             pass
@@ -332,6 +334,7 @@ def run(config: dict, *, autostart: bool = False) -> None:
     # 面板模式：贴着任务栏右下角的小窗（无边框 / 置顶 / 失焦自动收起）
     flyout = bool(opts.get("flyout", True))
     _PANEL["flyout"] = flyout
+    _PANEL["live"] = True       # 面板是否在前台：收起后就不再往页面推事件
     win_w, win_h = 432, 900
     win_x = win_y = None
     if flyout:
@@ -367,6 +370,7 @@ def run(config: dict, *, autostart: bool = False) -> None:
     trimmer = memtune.Trimmer(delay=3.0, repeat=90.0)
     if start_minimized:
         trimmer.hidden()
+        _PANEL["live"] = False    # 开机就躲在托盘里：一开始就别让页面轮询
 
     def _keep_foreground() -> None:
         """刚弹出来时尽量把焦点抢过来（抢到之前不做失焦收起，避免一显示就自己消失）。"""
@@ -405,20 +409,30 @@ def run(config: dict, *, autostart: bool = False) -> None:
         if flyout:
             _align_panel()
         tray_mod.show_window(window_title)
+        _PANEL["live"] = True
         panel["visible"] = True
         panel["shown_at"] = time.monotonic()
         panel["armed"] = False
         panel["hidden_by_focus"] = False
+        try:
+            window.evaluate_js("window.setPaused && window.setPaused(false)")
+        except Exception:  # noqa: BLE001
+            pass
         trimmer.shown()          # 显示期间不回收，免得展开卡顿
         log.info("面板：显示")
         threading.Thread(target=_keep_foreground, name="panel-focus", daemon=True).start()
 
     def _hide_panel(by_focus: bool = False) -> None:
         tray_mod.hide_window(window_title)
+        _PANEL["live"] = False
         panel["visible"] = False
         panel["armed"] = False
         panel["hidden_at"] = time.monotonic()
         panel["hidden_by_focus"] = by_focus
+        try:                     # 让页面把 2 秒轮询停掉，收回来的内存才不会被摸热
+            window.evaluate_js("window.setPaused && window.setPaused(true)")
+        except Exception:  # noqa: BLE001
+            pass
         trimmer.hidden()         # 收起 3 秒后回收内存
         log.info("面板：收起")
 
@@ -556,6 +570,16 @@ def run(config: dict, *, autostart: bool = False) -> None:
             tray.start()
         if flyout and not start_minimized:
             _show_panel()
+        elif start_minimized:
+            # 开机自启且不弹面板：等页面加载好就把轮询停掉
+            def _pause_page() -> None:
+                time.sleep(2.0)
+                try:
+                    window.evaluate_js("window.setPaused && window.setPaused(true)")
+                except Exception:  # noqa: BLE001
+                    pass
+
+            threading.Thread(target=_pause_page, name="panel-pause", daemon=True).start()
         if flyout:
             threading.Thread(target=_watch_focus, name="panel-focus", daemon=True).start()
 
