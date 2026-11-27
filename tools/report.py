@@ -130,13 +130,22 @@ def report(rows: list[dict], alerts: list[dict], hours: float) -> str:
     ]
 
     # 电压分布：看有没有异常高压
-    high = [r for r in rows if any(_num(r.get(f"{k}_v")) > 5.5 and _num(r.get(f"{k}_a")) <= 0.05
-                                   for k, _ in PORTS)]
-    lines.append(f"异常行（空载却有 >5.5V）：{len(high)} 条")
+    # 只有「这一口没插设备（_st == 0 或空）却还有电压」才算异常；
+    # 插着已充满的手机报 20V/0A 是正常的，不能算。
+    def _empty(row: dict, key: str) -> bool:
+        st = row.get(f"{key}_st")
+        return st in ("", None) or _num(st) == 0
+
+    high = [r for r in rows if any(
+        _empty(r, k) and _num(r.get(f"{k}_v")) > 5.5 and _num(r.get(f"{k}_a")) <= 0.05
+        for k, _ in PORTS)]
+    lines.append(f"异常行（空口却有 >5.5V）：{len(high)} 条")
     if high:
         for r in high[:5]:
-            flags = r.get("flag") or ""
-            lines.append(f"   {r['ts']}  {flags}")
+            detail = ", ".join(f"{name} {_num(r.get(f'{k}_v')):.1f}V"
+                               for k, name in PORTS
+                               if _empty(r, k) and _num(r.get(f"{k}_v")) > 5.5)
+            lines.append(f"   {r['ts']}  {detail or (r.get('flag') or '')}")
         if len(high) > 5:
             lines.append(f"   …还有 {len(high) - 5} 条")
 
